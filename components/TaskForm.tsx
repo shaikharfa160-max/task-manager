@@ -4,22 +4,30 @@
 import { useState, type FormEvent } from "react";
 
 type TaskFormProps = {
-  onAdd: (title: string, description: string) => void;
+  onAdd: (title: string, description: string) => Promise<void>;
 };
 
 export default function TaskForm({ onAdd }: TaskFormProps) {
   const [title, setTitle] = useState<string>("");
   const [description, setDescription] = useState<string>("");
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!title.trim()) return;
 
-    onAdd(title.trim(), description.trim());
-
-    setTitle("");
-    setDescription("");
+    setSaving(true);
+    try {
+      await onAdd(title.trim(), description.trim());
+      setTitle("");
+      setDescription("");
+    } catch {
+      // The parent displays the Firestore error and the form keeps its values.
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -48,7 +56,7 @@ export default function TaskForm({ onAdd }: TaskFormProps) {
         type="submit"
         className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition"
       >
-        Add Task
+        {saving ? "Saving…" : "Add Task"}
       </button>
     </form>
   );

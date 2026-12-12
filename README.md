@@ -1,29 +1,19 @@
-# 📝 Task Manager
+# Task Manager
 
-A simple and user-friendly task management web application built using **Next.js, TypeScript, and Tailwind CSS**.
+A Next.js task manager that stores tasks in Firebase Cloud Firestore.
 
-## 📌 About the Project
+## Firebase setup
 
-Task Manager is a simple web application developed as a practice project to explore modern web technologies and create an organized interface for managing everyday tasks.
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/).
+2. Add a Web app in Project settings and copy its Firebase configuration.
+3. Create a **Cloud Firestore** database in the project.
+4. In **Authentication → Sign-in method**, enable **Anonymous**.
+5. Publish the rules in `firestore.rules` in **Firestore → Rules**.
+6. Copy `.env.example` to `.env.local` and replace each placeholder with the matching value from the Web app configuration.
+7. Restart the dev server after changing `.env.local`:
 
-## ✨ Features
+```bash
+npm run dev
+```
 
-- ➕ Add and manage tasks
-- 📋 View tasks in an organized layout
-- 🎨 Clean and user-friendly interface
-- 📱 Responsive UI design
-
-## 🛠️ Tech Stack
-
-- ⚛️ **Next.js**
-- 🔷 **TypeScript**
-- 🎨 **Tailwind CSS**
-
-## 🎯 Purpose
-
-This project was created to practise Next.js, TypeScript, and Tailwind CSS through hands-on development and gain familiarity with building web applications.
-
----
-
-**Built with 💻 and a focus on learning!**
-
+Tasks are stored in the Firestore `tasks` collection. Add, complete, and delete changes are written to Firestore, and a live listener refreshes the list. Anonymous sign-in gives each browser a Firebase user ID; Firestore rules restrict task access to that ID. This keeps data persistent in the same browser profile, but anonymous tasks do not follow you to a different browser or device. Use a permanent sign-in provider if you need that. The Firebase web API key is intended for client use; Firestore security rules provide access control.

@@ -1,42 +1,120 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { signInAnonymously } from "firebase/auth";
 import Navbar from "@/components/Navbar";
 import TaskForm from "@/components/TaskForm";
 import TaskCard from "@/components/TaskCard";
-import { Task, initialTasks, getPendingCount } from "@/data/tasks";
+import { Task, getPendingCount } from "@/data/tasks";
+import { getFirebaseServices } from "@/lib/firebase";
 
 type FilterType = "All" | "Pending" | "Completed";
 
 export default function Home() {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState<FilterType>("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const addTask = (title: string, description: string): void => {
-    const newTask: Task = {
-      id: Date.now(),
-      title,
-      description,
-      completed: false,
+  useEffect(() => {
+    let unsubscribe = () => {};
+    let cancelled = false;
+
+    async function connectToFirestore() {
+      try {
+        const { auth, db } = getFirebaseServices();
+        const { user } = await signInAnonymously(auth);
+        if (cancelled) return;
+
+        const tasksQuery = query(
+          collection(db, "tasks"),
+          where("ownerId", "==", user.uid),
+        );
+        unsubscribe = onSnapshot(
+          tasksQuery,
+          (snapshot) => {
+            const loadedTasks = snapshot.docs.map((taskDoc) => ({
+              id: taskDoc.id,
+              ...(taskDoc.data() as Omit<Task, "id">),
+            }));
+            loadedTasks.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+            setTasks(loadedTasks);
+            setLoading(false);
+            setError(null);
+          },
+          (loadError) => {
+            console.error("Could not load tasks from Firestore:", loadError);
+            setError("Tasks could not be loaded. Check your Firebase setup and Firestore rules.");
+            setLoading(false);
+          },
+        );
+      } catch (loadError) {
+        console.error("Could not sign in anonymously:", loadError);
+        setError("Could not connect to Firebase. Check your setup and enable Anonymous sign-in.");
+        setLoading(false);
+      }
+    }
+
+    void connectToFirestore();
+    return () => {
+      cancelled = true;
+      unsubscribe();
     };
+  }, []);
 
-    setTasks((previousTasks) => [...previousTasks, newTask]);
+  const addTask = async (title: string, description: string): Promise<void> => {
+    setError(null);
+    try {
+      const { auth, db } = getFirebaseServices();
+      const user = auth.currentUser;
+      if (!user) throw new Error("Firebase sign-in is not ready yet.");
+      await addDoc(collection(db, "tasks"), {
+        title,
+        description,
+        completed: false,
+        createdAt: serverTimestamp(),
+        ownerId: user.uid,
+      });
+    } catch (writeError) {
+      console.error("Could not add task to Firestore:", writeError);
+      setError("Task could not be saved. Check your internet connection and Firestore rules.");
+      throw writeError;
+    }
   };
 
-  const toggleTask = (id: number): void => {
-    setTasks((previousTasks) =>
-      previousTasks.map((task) =>
-        task.id === id
-          ? { ...task, completed: !task.completed }
-          : task
-      )
-    );
+  const toggleTask = async (id: string): Promise<void> => {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    setError(null);
+    try {
+      const { db } = getFirebaseServices();
+      await updateDoc(doc(db, "tasks", id), { completed: !task.completed });
+    } catch (writeError) {
+      console.error("Could not update task in Firestore:", writeError);
+      setError("Task could not be updated. Check your internet connection and Firestore rules.");
+    }
   };
 
-  const deleteTask = (id: number): void => {
-    setTasks((previousTasks) =>
-      previousTasks.filter((task) => task.id !== id)
-    );
+  const deleteTask = async (id: string): Promise<void> => {
+    setError(null);
+    try {
+      const { db } = getFirebaseServices();
+      await deleteDoc(doc(db, "tasks", id));
+    } catch (writeError) {
+      console.error("Could not delete task from Firestore:", writeError);
+      setError("Task could not be deleted. Check your internet connection and Firestore rules.");
+    }
   };
 
   const filteredTasks = tasks.filter((task) => {
@@ -75,6 +153,8 @@ export default function Home() {
 
           <TaskForm onAdd={addTask} />
 
+          {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
           <section className="mt-8">
 
             <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
@@ -102,6 +182,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {loading && <p className="text-gray-500">Loading tasks…</p>}
               {filteredTasks.map((task) => (
                 <TaskCard
                   key={task.id}
