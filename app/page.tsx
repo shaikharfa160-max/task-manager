@@ -48,7 +48,11 @@ export default function Home() {
               id: taskDoc.id,
               ...(taskDoc.data() as Omit<Task, "id">),
             }));
-            loadedTasks.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+            // Firestore may expose serverTimestamp() as null in the local
+            // snapshot until the server acknowledges the write.
+            loadedTasks.sort(
+              (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0),
+            );
             setTasks(loadedTasks);
             setLoading(false);
             setError(null);
@@ -79,12 +83,19 @@ export default function Home() {
       const { auth, db } = getFirebaseServices();
       const user = auth.currentUser;
       if (!user) throw new Error("Firebase sign-in is not ready yet.");
-      await addDoc(collection(db, "tasks"), {
+      // Firestore updates the local snapshot immediately, but its promise can
+      // stay pending until the server acknowledges the write. Let the form
+      // clear as soon as the local write is queued, and report server errors
+      // separately.
+      void addDoc(collection(db, "tasks"), {
         title,
         description,
         completed: false,
         createdAt: serverTimestamp(),
         ownerId: user.uid,
+      }).catch((writeError) => {
+        console.error("Could not add task to Firestore:", writeError);
+        setError("Task could not be saved. Check your internet connection and Firestore rules.");
       });
     } catch (writeError) {
       console.error("Could not add task to Firestore:", writeError);

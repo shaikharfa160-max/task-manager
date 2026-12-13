@@ -5,7 +5,7 @@ export type Task = {
   title: string;
   description: string;
   completed: boolean;
-  createdAt: Timestamp;
+  createdAt: Timestamp | null;
 };
 
 export const appName: string = "Task Manager";
